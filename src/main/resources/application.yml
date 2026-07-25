@@ -1,0 +1,43 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: chatbot-microservice
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 25MB
+
+elasticsearch:
+  uris: ${ELASTICSEARCH_URIS:http://localhost:9200}
+  index-name: chatbot-knowledge-base
+  vector-dimension: 768
+
+chatbot:
+  prompt:
+    path: classpath:prompts/system-guardrail.md
+  ai:
+    provider: ${AI_PROVIDER:gemini}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      chat-model: ${GEMINI_CHAT_MODEL:gemini-1.5-flash}
+      embedding-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      chat-model: ${OPENAI_CHAT_MODEL:gpt-3.5-turbo}
+      embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat-model: ${OLLAMA_CHAT_MODEL:llama3}
+      embedding-model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+  rag:
+    chunk-size: 500
+    chunk-overlap: 50
+    top-k: 4
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
