@@ -43,3 +43,6 @@ Desktop.ini
 .env
 .env.local
 *.tmp
+
+# Design & diagram files
+*.excalidraw
