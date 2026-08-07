@@ -2,7 +2,8 @@ package com.chatbot.provider;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -12,9 +13,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-@Slf4j
 @Service("geminiAiProvider")
 public class GeminiAiProvider implements AiProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(GeminiAiProvider.class);
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -43,13 +45,10 @@ public class GeminiAiProvider implements AiProvider {
         String fullSystemPrompt = systemPrompt + "\n\n--- REFERENCE KNOWLEDGE BASE CONTEXT ---\n" + contextDocs;
 
         Map<String, Object> requestBody = new HashMap<>();
-        
-        // System instruction
         Map<String, Object> systemPart = Map.of("text", fullSystemPrompt);
         Map<String, Object> systemInstruction = Map.of("parts", List.of(systemPart));
         requestBody.put("system_instruction", systemInstruction);
 
-        // User contents
         Map<String, Object> userPart = Map.of("text", userQuery);
         Map<String, Object> userContent = Map.of("role", "user", "parts", List.of(userPart));
         requestBody.put("contents", List.of(userContent));

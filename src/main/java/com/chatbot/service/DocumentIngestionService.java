@@ -1,105 +1,107 @@
 package com.chatbot.service;
 
-import com.chatbot.dto.DocumentChunk;
-import com.chatbot.dto.DocumentUploadResponse;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
-import org.apache.poi.xwpf.usermodel.XWPFDocument;
-import org.apache.poi.xwpf.usermodel.XWPFParagraph;
-import org.springframework.beans.factory.annotation.Value;
+import com.chatbot.dto.DocumentResponse;
+import com.chatbot.entity.DocumentChunkEntity;
+import com.chatbot.entity.DocumentEntity;
+import com.chatbot.extractor.DocumentExtractor;
+import com.chatbot.repository.DocumentChunkRepository;
+import com.chatbot.repository.DocumentRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.document.Document;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
+import java.util.Optional;
 
-@Slf4j
 @Service
 public class DocumentIngestionService {
 
+    private static final Logger log = LoggerFactory.getLogger(DocumentIngestionService.class);
+
+    private final HashService hashService;
+    private final List<DocumentExtractor> extractors;
+    private final ChunkService chunkService;
     private final EmbeddingService embeddingService;
-    private final VectorSearchService vectorSearchService;
+    private final DocumentRepository documentRepository;
+    private final DocumentChunkRepository documentChunkRepository;
 
-    @Value("${chatbot.rag.chunk-size:500}")
-    private int chunkSize;
-
-    @Value("${chatbot.rag.chunk-overlap:50}")
-    private int chunkOverlap;
-
-    public DocumentIngestionService(EmbeddingService embeddingService, VectorSearchService vectorSearchService) {
+    public DocumentIngestionService(HashService hashService,
+                                     List<DocumentExtractor> extractors,
+                                     ChunkService chunkService,
+                                     EmbeddingService embeddingService,
+                                     DocumentRepository documentRepository,
+                                     DocumentChunkRepository documentChunkRepository) {
+        this.hashService = hashService;
+        this.extractors = extractors;
+        this.chunkService = chunkService;
         this.embeddingService = embeddingService;
-        this.vectorSearchService = vectorSearchService;
+        this.documentRepository = documentRepository;
+        this.documentChunkRepository = documentChunkRepository;
     }
 
-    public DocumentUploadResponse processAndIngestDocument(MultipartFile file) {
-        String fileName = file.getOriginalFilename();
-        if (fileName == null) fileName = "uploaded_file";
-        
-        String fileExtension = getFileExtension(fileName).toLowerCase();
-        log.info("Processing uploaded document '{}' (Type: {}, Size: {} bytes)", fileName, fileExtension, file.getSize());
+    @Transactional
+    public DocumentResponse ingest(MultipartFile file) {
+        String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "file";
+        String fileExtension = getFileExtension(originalFilename);
+        log.info("Starting ingestion pipeline for file: '{}' ({})", originalFilename, fileExtension);
 
         try {
-            String extractedText;
-            switch (fileExtension) {
-                case "pdf":
-                    extractedText = parsePdf(file.getInputStream());
-                    break;
-                case "docx":
-                    extractedText = parseDocx(file.getInputStream());
-                    break;
-                case "txt":
-                case "md":
-                    extractedText = new String(file.getBytes(), StandardCharsets.UTF_8);
-                    break;
-                default:
-                    throw new IllegalArgumentException("Unsupported file type: " + fileExtension + 
-                            ". Supported formats are .pdf, .docx, .txt, .md");
+            String fileHash = hashService.sha256(file);
+
+            Optional<DocumentEntity> existingOpt = documentRepository.findByFileHash(fileHash);
+            if (existingOpt.isPresent()) {
+                DocumentEntity existing = existingOpt.get();
+                log.info("Document with hash {} already exists (ID: {}).", fileHash, existing.getId());
+                return mapToResponse(existing, "SUCCESS", "Document already indexed.");
             }
 
-            if (extractedText == null || extractedText.trim().isEmpty()) {
-                throw new IllegalArgumentException("File content is empty or could not be parsed.");
-            }
+            DocumentExtractor extractor = extractors.stream()
+                    .filter(e -> e.supports(fileExtension))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Unsupported file type: " + fileExtension));
 
-            List<String> chunks = splitTextIntoChunks(extractedText, chunkSize, chunkOverlap);
-            log.info("Extracted {} text chunks from file '{}'. Generating embeddings and storing in Elasticsearch...", 
-                    chunks.size(), fileName);
+            List<Document> rawDocuments = extractor.extract(file);
+            List<Document> chunks = chunkService.chunk(rawDocuments);
 
-            int indexedCount = 0;
-            for (int i = 0; i < chunks.size(); i++) {
-                String chunkContent = chunks.get(i);
-                List<Float> embedding = embeddingService.generateEmbedding(chunkContent);
-
-                DocumentChunk documentChunk = DocumentChunk.builder()
-                        .id(UUID.randomUUID().toString())
-                        .fileName(fileName)
-                        .fileType(fileExtension)
-                        .chunkIndex(i)
-                        .content(chunkContent)
-                        .vector(embedding)
-                        .build();
-
-                vectorSearchService.indexDocumentChunk(documentChunk);
-                indexedCount++;
-            }
-
-            return DocumentUploadResponse.builder()
-                    .fileName(fileName)
+            DocumentEntity entity = DocumentEntity.builder()
+                    .fileName(originalFilename)
                     .fileType(fileExtension)
+                    .fileHash(fileHash)
                     .fileSize(file.getSize())
-                    .totalChunksCreated(indexedCount)
-                    .status("SUCCESS")
-                    .message("Document successfully processed and indexed into vector database.")
+                    .totalChunks(chunks.size())
+                    .status("INGESTING")
                     .build();
+            entity = documentRepository.save(entity);
+
+            embeddingService.store(entity.getId(), chunks);
+
+            List<DocumentChunkEntity> chunkEntities = new ArrayList<>();
+            for (int i = 0; i < chunks.size(); i++) {
+                Document chunk = chunks.get(i);
+                String chunkHash = hashService.sha256(chunk.getContent().getBytes());
+                chunkEntities.add(DocumentChunkEntity.builder()
+                        .documentId(entity.getId())
+                        .chunkIndex(i)
+                        .content(chunk.getContent())
+                        .chunkHash(chunkHash)
+                        .build());
+            }
+            documentChunkRepository.saveAll(chunkEntities);
+
+            entity.setStatus("COMPLETED");
+            entity = documentRepository.save(entity);
+
+            log.info("Successfully ingested document '{}' (ID: {}, Chunks: {})", originalFilename, entity.getId(), chunks.size());
+            return mapToResponse(entity, "SUCCESS", "Document successfully ingested and embedded.");
 
         } catch (Exception e) {
-            log.error("Failed to ingest document '{}': {}", fileName, e.getMessage(), e);
-            return DocumentUploadResponse.builder()
-                    .fileName(fileName)
+            log.error("Failed ingestion for document '{}': {}", originalFilename, e.getMessage(), e);
+            return DocumentResponse.builder()
+                    .fileName(originalFilename)
                     .fileType(fileExtension)
                     .fileSize(file.getSize())
                     .totalChunksCreated(0)
@@ -109,46 +111,80 @@ public class DocumentIngestionService {
         }
     }
 
-    private String parsePdf(InputStream inputStream) throws Exception {
-        byte[] bytes = inputStream.readAllBytes();
-        try (PDDocument document = Loader.loadPDF(bytes)) {
-            PDFTextStripper stripper = new PDFTextStripper();
-            return stripper.getText(document);
+    public List<DocumentResponse> ingest(List<MultipartFile> files) {
+        List<DocumentResponse> responses = new ArrayList<>();
+        if (files == null || files.isEmpty()) return responses;
+
+        for (MultipartFile file : files) {
+            responses.add(ingest(file));
         }
+        return responses;
     }
 
-    private String parseDocx(InputStream inputStream) throws Exception {
-        try (XWPFDocument doc = new XWPFDocument(inputStream)) {
-            StringBuilder sb = new StringBuilder();
-            for (XWPFParagraph p : doc.getParagraphs()) {
-                sb.append(p.getText()).append("\n");
-            }
-            return sb.toString();
-        }
+    public DocumentResponse get(Long id) {
+        DocumentEntity entity = documentRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Document not found with ID: " + id));
+        return mapToResponse(entity, "SUCCESS", "Document metadata fetched.");
     }
 
-    public List<String> splitTextIntoChunks(String text, int targetChunkSize, int overlap) {
-        List<String> chunks = new ArrayList<>();
-        if (text == null || text.isEmpty()) return chunks;
+    public List<DocumentResponse> list() {
+        return documentRepository.findAll().stream()
+                .map(entity -> mapToResponse(entity, "SUCCESS", "OK"))
+                .toList();
+    }
 
-        int textLength = text.length();
-        int start = 0;
+    @Transactional
+    public void delete(Long id) {
+        log.info("Deleting document and vector embeddings for ID: {}", id);
+        DocumentEntity entity = documentRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Document not found with ID: " + id));
 
-        while (start < textLength) {
-            int end = Math.min(start + targetChunkSize, textLength);
-            String chunk = text.substring(start, end).trim();
-            if (!chunk.isEmpty()) {
-                chunks.add(chunk);
-            }
-            if (end == textLength) break;
-            start += (targetChunkSize - overlap);
+        embeddingService.delete(id);
+        documentChunkRepository.deleteByDocumentId(id);
+        documentRepository.delete(entity);
+        log.info("Successfully deleted document ID: {}", id);
+    }
+
+    @Transactional
+    public void reindex(Long id) {
+        log.info("Reindexing vector embeddings for document ID: {}", id);
+        DocumentEntity entity = documentRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Document not found with ID: " + id));
+
+        List<DocumentChunkEntity> chunkEntities = documentChunkRepository.findByDocumentId(id);
+        if (chunkEntities.isEmpty()) {
+            throw new IllegalStateException("No stored chunks found for document ID: " + id);
         }
-        return chunks;
+
+        embeddingService.delete(id);
+
+        List<Document> docsToEmbed = chunkEntities.stream()
+                .map(chunk -> new Document(chunk.getContent()))
+                .toList();
+
+        embeddingService.store(id, docsToEmbed);
+        entity.setStatus("COMPLETED");
+        documentRepository.save(entity);
+        log.info("Successfully reindexed document ID: {}", id);
+    }
+
+    private DocumentResponse mapToResponse(DocumentEntity entity, String status, String message) {
+        return DocumentResponse.builder()
+                .id(entity.getId())
+                .fileName(entity.getFileName())
+                .fileType(entity.getFileType())
+                .fileHash(entity.getFileHash())
+                .fileSize(entity.getFileSize())
+                .totalChunksCreated(entity.getTotalChunks())
+                .status(status != null ? status : entity.getStatus())
+                .message(message)
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .build();
     }
 
     private String getFileExtension(String filename) {
-        int lastDotIndex = filename.lastIndexOf('.');
-        if (lastDotIndex == -1) return "";
-        return filename.substring(lastDotIndex + 1);
+        int dotIndex = filename.lastIndexOf('.');
+        return dotIndex == -1 ? "" : filename.substring(dotIndex + 1).toLowerCase();
     }
 }

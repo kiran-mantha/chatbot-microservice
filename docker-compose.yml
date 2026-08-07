@@ -1,19 +1,18 @@
 version: '3.8'
 
 services:
-  elasticsearch-vector:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.13.4
-    container_name: elasticsearch-vector
+  pgvector-db:
+    image: pgvector/pgvector:pg16
+    container_name: pgvector-db
     environment:
-      - discovery.type=single-node
-      - xpack.security.enabled=false
-      - xpack.security.http.ssl.enabled=false
-      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      POSTGRES_DB: ${POSTGRES_DB:-rag_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "9200:9200"
+      - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -q 'status'"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rag_db"]
+      interval: 5s
       timeout: 5s
       retries: 5
     networks:
@@ -25,14 +24,14 @@ services:
     ports:
       - "8080:8080"
     environment:
-      - ELASTICSEARCH_URIS=http://elasticsearch-vector:9200
-      - AI_PROVIDER=${AI_PROVIDER:-gemini}
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-AQ.Ab8RN6IOSPGF8QonuW94edfS_b7_7gCTKhXXC2EQlX5J87dVJQ}
-      - GEMINI_CHAT_MODEL=${GEMINI_CHAT_MODEL:-gemini-3.5-flash}
-      - GEMINI_EMBEDDING_MODEL=${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://pgvector-db:5432/rag_db
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=postgres
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - AI_PROVIDER=${AI_PROVIDER:-ollama}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     depends_on:
-      elasticsearch-vector:
+      pgvector-db:
         condition: service_healthy
     networks:
       - chatbot-net
@@ -40,3 +39,4 @@ services:
 networks:
   chatbot-net:
     driver: bridge
+

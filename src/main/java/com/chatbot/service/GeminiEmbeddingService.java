@@ -2,10 +2,11 @@ package com.chatbot.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.util.ArrayList;
@@ -13,9 +14,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-@Slf4j
-@Service("geminiEmbeddingService")
-public class GeminiEmbeddingService implements EmbeddingService {
+@Component("geminiEmbeddingClient")
+public class GeminiEmbeddingService {
+
+    private static final Logger log = LoggerFactory.getLogger(GeminiEmbeddingService.class);
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -23,7 +25,7 @@ public class GeminiEmbeddingService implements EmbeddingService {
     @Value("${chatbot.ai.gemini.api-key:}")
     private String apiKey;
 
-    @Value("${chatbot.ai.gemini.embedding-model:text-embedding-004}")
+    @Value("${chatbot.ai.gemini.embedding-model:gemini-embedding-001}")
     private String embeddingModel;
 
     public GeminiEmbeddingService(RestClient restClient, ObjectMapper objectMapper) {
@@ -31,10 +33,9 @@ public class GeminiEmbeddingService implements EmbeddingService {
         this.objectMapper = objectMapper;
     }
 
-    @Override
     public List<Float> generateEmbedding(String text) {
         if (apiKey == null || apiKey.trim().isEmpty()) {
-            log.warn("GEMINI_API_KEY is missing! Cannot call Gemini Embedding API. Returning dummy embeddings for testing.");
+            log.warn("GEMINI_API_KEY is missing! Returning fallback vector.");
             return createFallbackVector(768);
         }
 
@@ -42,10 +43,7 @@ public class GeminiEmbeddingService implements EmbeddingService {
                 embeddingModel, apiKey);
 
         Map<String, Object> requestBody = new HashMap<>();
-
-        // gemini-embedding-001 supports flexible dimensions; pin to 768 to match Elasticsearch index
         requestBody.put("output_dimensionality", 768);
-
         Map<String, Object> part = Map.of("text", text);
         Map<String, Object> content = Map.of("parts", List.of(part));
         requestBody.put("content", content);
@@ -67,17 +65,11 @@ public class GeminiEmbeddingService implements EmbeddingService {
                     vector.add((float) val.asDouble());
                 }
             }
-            log.debug("Generated Gemini embedding vector of size {} for input text.", vector.size());
             return vector;
         } catch (Exception e) {
-            log.error("Failed to generate embedding with Gemini API model {}: {}", embeddingModel, e.getMessage(), e);
-            throw new RuntimeException("Error generating Gemini text embedding: " + e.getMessage(), e);
+            log.error("Failed to generate embedding with Gemini API: {}", e.getMessage(), e);
+            return createFallbackVector(768);
         }
-    }
-
-    @Override
-    public String getProviderName() {
-        return "gemini";
     }
 
     private List<Float> createFallbackVector(int size) {

@@ -2,7 +2,8 @@ package com.chatbot.provider;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -11,9 +12,10 @@ import org.springframework.web.client.RestClient;
 import java.util.HashMap;
 import java.util.Map;
 
-@Slf4j
 @Service("ollamaAiProvider")
 public class OllamaAiProvider implements AiProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(OllamaAiProvider.class);
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -21,7 +23,7 @@ public class OllamaAiProvider implements AiProvider {
     @Value("${chatbot.ai.ollama.base-url:http://localhost:11434}")
     private String baseUrl;
 
-    @Value("${chatbot.ai.ollama.chat-model:llama3}")
+    @Value("${chatbot.ai.ollama.chat-model:mistral}")
     private String chatModel;
 
     public OllamaAiProvider(RestClient restClient, ObjectMapper objectMapper) {

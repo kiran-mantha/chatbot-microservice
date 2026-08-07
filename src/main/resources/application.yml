@@ -9,27 +9,49 @@ spring:
       max-file-size: 25MB
       max-request-size: 25MB
 
-elasticsearch:
-  uris: ${ELASTICSEARCH_URIS:http://localhost:9200}
-  index-name: chatbot-knowledge-base
-  vector-dimension: 768
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/rag_db}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        options:
+          model: ${OLLAMA_CHAT_MODEL:mistral}
+          temperature: 0.7
+      embedding:
+        options:
+          model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        index-type: HNSW
+        distance-type: COSINE
+        dimensions: 768
 
 chatbot:
   prompt:
     path: classpath:prompts/system-guardrail.md
   ai:
-    provider: ${AI_PROVIDER:gemini}
+    provider: ${AI_PROVIDER:ollama}
     gemini:
       api-key: ${GEMINI_API_KEY:}
       chat-model: ${GEMINI_CHAT_MODEL:gemini-1.5-flash}
       embedding-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
-    openai:
-      api-key: ${OPENAI_API_KEY:}
-      chat-model: ${OPENAI_CHAT_MODEL:gpt-3.5-turbo}
-      embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
     ollama:
       base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
-      chat-model: ${OLLAMA_CHAT_MODEL:llama3}
+      chat-model: ${OLLAMA_CHAT_MODEL:mistral}
       embedding-model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
   rag:
     chunk-size: 500
@@ -41,3 +63,4 @@ management:
     web:
       exposure:
         include: health,info
+
