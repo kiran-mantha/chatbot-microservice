@@ -30,7 +30,7 @@ spring:
       pgvector:
         initialize-schema: true
         index-type: HNSW
-        distance-type: COSINE
+        distance-type: COSINE_DISTANCE
         dimensions: 768
 
 chatbot:
@@ -40,6 +40,9 @@ chatbot:
     chunk-size: 500
     chunk-overlap: 50
     top-k: 4
+  memory:
+    history-window: 10
+    summarize-after: 4
 
 management:
   endpoints:

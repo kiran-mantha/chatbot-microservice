@@ -1,6 +1,15 @@
+spring:
+  ai:
+    ollama:
+      chat:
+        enabled: false
+      embedding:
+        enabled: false
+
 chatbot:
   ai:
     gemini:
       api-key: ${GEMINI_API_KEY:}
       chat-model: ${GEMINI_CHAT_MODEL:gemini-2.5-flash}
       embedding-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
+

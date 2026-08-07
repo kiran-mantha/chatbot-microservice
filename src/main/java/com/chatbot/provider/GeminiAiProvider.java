@@ -10,6 +10,8 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,9 +31,16 @@ public class GeminiAiProvider implements AiProvider {
     @Value("${chatbot.ai.gemini.chat-model:gemini-2.5-flash}")
     private String chatModel;
 
-    public GeminiAiProvider(RestClient restClient, ObjectMapper objectMapper) {
-        this.restClient = restClient;
+    public GeminiAiProvider(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
+        this.restClient = RestClient.builder()
+                .requestFactory(new SimpleClientHttpRequestFactory())
+                .requestInterceptor((request, body, execution) -> {
+                    request.getHeaders().remove("Authorization");
+                    request.getHeaders().remove("authorization");
+                    return execution.execute(request, body);
+                })
+                .build();
     }
 
     @Override
@@ -41,8 +50,9 @@ public class GeminiAiProvider implements AiProvider {
             return "Error: GEMINI_API_KEY environment variable is not set. Please provide a valid Gemini API key.";
         }
 
+        String cleanApiKey = apiKey.trim().replaceAll("^\"|\"$", "");
         String url = String.format("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", 
-                chatModel, apiKey);
+                chatModel, cleanApiKey);
 
         String fullSystemPrompt = systemPrompt + "\n\n--- REFERENCE KNOWLEDGE BASE CONTEXT ---\n" + contextDocs;
 
@@ -59,6 +69,7 @@ public class GeminiAiProvider implements AiProvider {
             log.info("Sending RAG prompt query to Google Gemini ({})", chatModel);
             String responseStr = restClient.post()
                     .uri(url)
+                    .header("x-goog-api-key", cleanApiKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(requestBody)
                     .retrieve()

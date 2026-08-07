@@ -4,15 +4,19 @@ import java.util.List;
 
 public class ChatResponse {
 
+    private String sessionId;
     private String answer;
     private List<SourceDocument> sourceDocuments;
+    private List<CitationResponse> citations;
     private String aiProvider;
 
     public ChatResponse() {}
 
-    public ChatResponse(String answer, List<SourceDocument> sourceDocuments, String aiProvider) {
+    public ChatResponse(String sessionId, String answer, List<SourceDocument> sourceDocuments, List<CitationResponse> citations, String aiProvider) {
+        this.sessionId = sessionId;
         this.answer = answer;
         this.sourceDocuments = sourceDocuments;
+        this.citations = citations;
         this.aiProvider = aiProvider;
     }
 
@@ -21,23 +25,31 @@ public class ChatResponse {
     }
 
     public static class Builder {
+        private String sessionId;
         private String answer;
         private List<SourceDocument> sourceDocuments;
+        private List<CitationResponse> citations;
         private String aiProvider;
 
+        public Builder sessionId(String sessionId) { this.sessionId = sessionId; return this; }
         public Builder answer(String answer) { this.answer = answer; return this; }
         public Builder sourceDocuments(List<SourceDocument> sourceDocuments) { this.sourceDocuments = sourceDocuments; return this; }
+        public Builder citations(List<CitationResponse> citations) { this.citations = citations; return this; }
         public Builder aiProvider(String aiProvider) { this.aiProvider = aiProvider; return this; }
 
         public ChatResponse build() {
-            return new ChatResponse(answer, sourceDocuments, aiProvider);
+            return new ChatResponse(sessionId, answer, sourceDocuments, citations, aiProvider);
         }
     }
 
+    public String getSessionId() { return sessionId; }
+    public void setSessionId(String sessionId) { this.sessionId = sessionId; }
     public String getAnswer() { return answer; }
     public void setAnswer(String answer) { this.answer = answer; }
     public List<SourceDocument> getSourceDocuments() { return sourceDocuments; }
     public void setSourceDocuments(List<SourceDocument> sourceDocuments) { this.sourceDocuments = sourceDocuments; }
+    public List<CitationResponse> getCitations() { return citations; }
+    public void setCitations(List<CitationResponse> citations) { this.citations = citations; }
     public String getAiProvider() { return aiProvider; }
     public void setAiProvider(String aiProvider) { this.aiProvider = aiProvider; }
 
