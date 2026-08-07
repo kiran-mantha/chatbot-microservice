@@ -43,6 +43,7 @@ chatbot:
   memory:
     history-window: 10
     summarize-after: 4
+    summarize-interval: 10
 
 management:
   endpoints:

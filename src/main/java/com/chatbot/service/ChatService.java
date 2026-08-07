@@ -38,6 +38,9 @@ public class ChatService {
     @Value("${chatbot.memory.summarize-after:4}")
     private int summarizeAfterTurns;
 
+    @Value("${chatbot.memory.summarize-interval:10}")
+    private int summarizeInterval;
+
     public ChatService(RetrievalService retrievalService,
                        ContextBuilderService contextBuilderService,
                        PromptService promptService,
@@ -92,9 +95,9 @@ public class ChatService {
         // 6. Build citations from retrieved chunks
         List<CitationResponse> citations = citationService.buildCitations(chunks);
 
-        // 7. Update memory summary (after enough turns, condense conversation into running summary)
+        // 7. Update memory summary (condense conversation into running summary every N turns)
         int conversationTurns = chatHistoryService.loadHistory(effectiveSessionId).size() / 2;
-        if (conversationTurns >= summarizeAfterTurns) {
+        if (conversationTurns >= summarizeAfterTurns && conversationTurns % summarizeInterval == 0) {
             updateMemorySummary(effectiveSessionId, memorySummary, question, answer);
         }
 
