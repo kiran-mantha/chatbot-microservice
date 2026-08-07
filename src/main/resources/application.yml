@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: chatbot-microservice
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:ollama}
   servlet:
     multipart:
       max-file-size: 25MB
@@ -24,15 +26,6 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
   ai:
-    ollama:
-      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
-      chat:
-        options:
-          model: ${OLLAMA_CHAT_MODEL:mistral}
-          temperature: 0.7
-      embedding:
-        options:
-          model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
     vectorstore:
       pgvector:
         initialize-schema: true
@@ -43,16 +36,6 @@ spring:
 chatbot:
   prompt:
     path: classpath:prompts/system-guardrail.md
-  ai:
-    provider: ${AI_PROVIDER:ollama}
-    gemini:
-      api-key: ${GEMINI_API_KEY:}
-      chat-model: ${GEMINI_CHAT_MODEL:gemini-1.5-flash}
-      embedding-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
-    ollama:
-      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
-      chat-model: ${OLLAMA_CHAT_MODEL:mistral}
-      embedding-model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
   rag:
     chunk-size: 500
     chunk-overlap: 50
@@ -63,4 +46,3 @@ management:
     web:
       exposure:
         include: health,info
-

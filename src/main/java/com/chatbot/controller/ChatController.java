@@ -2,6 +2,9 @@ package com.chatbot.controller;
 
 import com.chatbot.dto.ChatRequest;
 import com.chatbot.dto.ChatResponse;
+import com.chatbot.entity.ChatMessageEntity;
+import com.chatbot.entity.ChatSessionEntity;
+import com.chatbot.service.ChatHistoryService;
 import com.chatbot.service.ChatService;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
@@ -21,9 +24,11 @@ public class ChatController {
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
     private final ChatService chatService;
+    private final ChatHistoryService chatHistoryService;
 
-    public ChatController(ChatService chatService) {
+    public ChatController(ChatService chatService, ChatHistoryService chatHistoryService) {
         this.chatService = chatService;
+        this.chatHistoryService = chatHistoryService;
     }
 
     @PostMapping("/chat")
@@ -55,20 +60,21 @@ public class ChatController {
     }
 
     @GetMapping("/history/{sessionId}")
-    public ResponseEntity<List<Map<String, String>>> history(@PathVariable("sessionId") String sessionId) {
+    public ResponseEntity<List<ChatMessageEntity>> history(@PathVariable("sessionId") String sessionId) {
         log.info("Fetching history for sessionId: {}", sessionId);
-        return ResponseEntity.ok(List.of());
+        return ResponseEntity.ok(chatHistoryService.loadHistory(sessionId));
     }
 
     @GetMapping("/sessions/{userId}")
-    public ResponseEntity<List<Map<String, String>>> sessions(@PathVariable("userId") String userId) {
+    public ResponseEntity<List<ChatSessionEntity>> sessions(@PathVariable("userId") String userId) {
         log.info("Fetching session list for userId: {}", userId);
-        return ResponseEntity.ok(List.of());
+        return ResponseEntity.ok(chatHistoryService.listSessionsForUser(userId));
     }
 
     @DeleteMapping("/sessions/{id}")
     public ResponseEntity<Void> deleteSession(@PathVariable("id") String id) {
         log.info("Deleting session ID: {}", id);
+        chatHistoryService.deleteSession(id);
         return ResponseEntity.noContent().build();
     }
 
@@ -78,7 +84,8 @@ public class ChatController {
                 "status", "UP",
                 "service", "enterprise-rag-chatbot",
                 "pgvector", "enabled",
-                "ollama", "enabled"
+                "memoryService", "enabled",
+                "chatHistoryService", "enabled"
         ));
     }
 }

@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -12,6 +14,8 @@ import org.springframework.web.client.RestClient;
 import java.util.HashMap;
 import java.util.Map;
 
+@Primary
+@Profile({"ollama", "default"})
 @Service("ollamaAiProvider")
 public class OllamaAiProvider implements AiProvider {
 
@@ -20,10 +24,10 @@ public class OllamaAiProvider implements AiProvider {
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
 
-    @Value("${chatbot.ai.ollama.base-url:http://localhost:11434}")
+    @Value("${spring.ai.ollama.base-url:${OLLAMA_BASE_URL:http://localhost:11434}}")
     private String baseUrl;
 
-    @Value("${chatbot.ai.ollama.chat-model:mistral}")
+    @Value("${spring.ai.ollama.chat.options.model:${OLLAMA_CHAT_MODEL:mistral}}")
     private String chatModel;
 
     public OllamaAiProvider(RestClient restClient, ObjectMapper objectMapper) {
@@ -41,6 +45,7 @@ public class OllamaAiProvider implements AiProvider {
         requestBody.put("stream", false);
 
         try {
+            log.info("Sending RAG prompt to Ollama ({}) at {}", chatModel, baseUrl);
             String responseStr = restClient.post()
                     .uri(baseUrl + "/api/generate")
                     .contentType(MediaType.APPLICATION_JSON)

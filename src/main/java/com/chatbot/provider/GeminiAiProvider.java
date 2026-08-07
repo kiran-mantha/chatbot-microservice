@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -13,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+@Profile("gemini")
 @Service("geminiAiProvider")
 public class GeminiAiProvider implements AiProvider {
 
@@ -24,7 +26,7 @@ public class GeminiAiProvider implements AiProvider {
     @Value("${chatbot.ai.gemini.api-key:}")
     private String apiKey;
 
-    @Value("${chatbot.ai.gemini.chat-model:gemini-1.5-flash}")
+    @Value("${chatbot.ai.gemini.chat-model:gemini-2.5-flash}")
     private String chatModel;
 
     public GeminiAiProvider(RestClient restClient, ObjectMapper objectMapper) {
