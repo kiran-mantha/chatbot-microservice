@@ -2,6 +2,7 @@ package com.chatbot.ingestion;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
 
 import java.net.URI;
 
@@ -9,6 +10,7 @@ import java.net.URI;
  * Determines the {@link ContentDescriptor} for an {@link IngestionSource} using URL
  * pattern, MIME type, and file extension (in that priority order).
  */
+@Component
 public class ContentDetector {
 
     private static final Logger log = LoggerFactory.getLogger(ContentDetector.class);
