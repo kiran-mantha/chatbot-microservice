@@ -40,6 +40,8 @@ chatbot:
     chunk-size: 500
     chunk-overlap: 50
     top-k: 4
+  ingestion:
+    csv-max-rows: 10000
   memory:
     history-window: 10
     summarize-after: 4

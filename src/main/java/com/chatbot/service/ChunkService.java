@@ -16,11 +16,19 @@ public class ChunkService {
 
     private static final Logger log = LoggerFactory.getLogger(ChunkService.class);
 
-    @Value("${chatbot.rag.chunk-size:500}")
-    private int chunkSize;
+    private int chunkSize = 500;
 
-    @Value("${chatbot.rag.chunk-overlap:50}")
-    private int chunkOverlap;
+    @Value("${chatbot.rag.chunk-size}")
+    public void setChunkSize(int chunkSize) {
+        this.chunkSize = chunkSize;
+    }
+
+    private int chunkOverlap = 50;
+
+    @Value("${chatbot.rag.chunk-overlap}")
+    public void setChunkOverlap(int chunkOverlap) {
+        this.chunkOverlap = chunkOverlap;
+    }
 
     public List<Document> chunk(List<Document> documents) {
         List<Document> chunks = new ArrayList<>();

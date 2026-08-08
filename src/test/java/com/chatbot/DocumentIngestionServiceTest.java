@@ -1,10 +1,11 @@
 package com.chatbot;
 
-import com.chatbot.extractor.CsvExtractor;
-import com.chatbot.extractor.WordExtractor;
-import com.chatbot.extractor.ExcelExtractor;
+import com.chatbot.extraction.CsvExtractor;
+import com.chatbot.ingestion.ContentDescriptor;
+import com.chatbot.ingestion.FileUploadSource;
 import com.chatbot.service.ChunkService;
 import com.chatbot.service.HashService;
+import org.springframework.web.multipart.MultipartFile;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.document.Document;
 import org.springframework.mock.web.MockMultipartFile;
@@ -28,7 +29,7 @@ public class DocumentIngestionServiceTest {
     public void testChunkService() {
         ChunkService chunkService = new ChunkService();
         Document doc = new Document("The Java Chatbot Microservice allows seamless integration of RAG architecture. " +
-                "It ingests PDF, DOCX, XLSX, CSV, and TXT files, extracts content, generates embeddings, " +
+                "It ingests PDF, CSV, TXT, MD, and image files, extracts content, generates embeddings, " +
                 "and stores vector representations inside PostgreSQL with PGVector. " +
                 "When a query arrives, top K matching documents are retrieved and passed to Ollama or Gemini.");
 
@@ -41,30 +42,16 @@ public class DocumentIngestionServiceTest {
     @Test
     public void testCsvExtractor() {
         CsvExtractor csvExtractor = new CsvExtractor();
-        assertTrue(csvExtractor.supports("csv"));
+        ContentDescriptor csvDescriptor = new ContentDescriptor(ContentDescriptor.Category.CSV, "text/csv", "csv");
+        assertTrue(csvExtractor.supports(csvDescriptor));
 
         String csvContent = "ID,Name,Department,Salary\n101,John Doe,Engineering,95000\n102,Jane Smith,Marketing,88000";
-        MockMultipartFile file = new MockMultipartFile("data.csv", "data.csv", "text/csv", csvContent.getBytes(StandardCharsets.UTF_8));
+        MockMultipartFile multipartFile = new MockMultipartFile("data.csv", "data.csv", "text/csv", csvContent.getBytes(StandardCharsets.UTF_8));
+        FileUploadSource source = new FileUploadSource(multipartFile);
 
-        List<Document> docs = csvExtractor.extract(file);
+        List<Document> docs = csvExtractor.extract(source);
         assertNotNull(docs);
         assertEquals(1, docs.size());
         assertTrue(docs.get(0).getContent().contains("| John Doe |"));
-    }
-
-    @Test
-    public void testWordExtractorSupport() {
-        WordExtractor wordExtractor = new WordExtractor();
-        assertTrue(wordExtractor.supports("docx"));
-        assertTrue(wordExtractor.supports("doc"));
-        assertFalse(wordExtractor.supports("pdf"));
-    }
-
-    @Test
-    public void testExcelExtractorSupport() {
-        ExcelExtractor excelExtractor = new ExcelExtractor();
-        assertTrue(excelExtractor.supports("xlsx"));
-        assertTrue(excelExtractor.supports("xls"));
-        assertFalse(excelExtractor.supports("txt"));
     }
 }

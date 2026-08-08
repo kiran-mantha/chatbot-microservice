@@ -2,11 +2,8 @@ package com.chatbot.controller;
 
 import com.chatbot.dto.DocumentResponse;
 import com.chatbot.service.DocumentIngestionService;
-import jakarta.validation.constraints.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -25,30 +22,26 @@ public class DocumentController {
         this.documentIngestionService = documentIngestionService;
     }
 
-    @PostMapping(
-            value = "/upload",
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
-    )
-    public ResponseEntity<DocumentResponse> uploadDocument(
-            @RequestParam("file") @NotNull MultipartFile file) {
-        log.info("Received document upload request: filename={}", file.getOriginalFilename());
-        DocumentResponse response = documentIngestionService.ingest(file);
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(response);
-    }
+    /**
+     * Unified ingestion endpoint. Accepts either a file (multipart) or a URL (form param).
+     * Auto-detects content type and routes to the appropriate extractor.
+     */
+    @PostMapping("/ingest")
+    public ResponseEntity<DocumentResponse> ingest(
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "url", required = false) String url) {
 
-    @PostMapping(
-            value = "/upload/bulk",
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
-    )
-    public ResponseEntity<List<DocumentResponse>> uploadDocuments(
-            @RequestParam("files") List<MultipartFile> files) {
-        log.info("Received bulk upload request for {} files", files != null ? files.size() : 0);
-        List<DocumentResponse> response = documentIngestionService.ingest(files);
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(response);
+        if (file != null && !file.isEmpty()) {
+            log.info("Received document upload: filename={}", file.getOriginalFilename());
+            return ResponseEntity.ok(documentIngestionService.ingest(file));
+        }
+
+        if (url != null && !url.isBlank()) {
+            log.info("Received document URL: {}", url);
+            return ResponseEntity.ok(documentIngestionService.ingestUrl(url));
+        }
+
+        throw new IllegalArgumentException("Provide either a 'file' (multipart) or 'url' (string) parameter.");
     }
 
     @GetMapping("/list")
