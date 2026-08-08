@@ -2,6 +2,7 @@ package com.chatbot.extraction;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
 
 import java.util.regex.Pattern;
 
@@ -12,6 +13,7 @@ import java.util.regex.Pattern;
  * normalization, heading preservation. Used by both uploaded-HTML and
  * web-sourced content.
  */
+@Component
 public class HtmlCleaner {
 
     private static final Logger log = LoggerFactory.getLogger(HtmlCleaner.class);
