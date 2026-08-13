@@ -1,0 +1,17 @@
+spring:
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://100.94.230.100:11434}
+      chat:
+        enabled: false
+      embedding:
+        enabled: true
+        options:
+          model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+
+chatbot:
+  ai:
+    claude:
+      api-key: ${API_KEY:}
+      chat-model: ${ANTHROPIC_MODEL:claude-sonnet-4-6}
+      vision-model: ${CLAUDE_VISION_MODEL:claude-sonnet-4-6}

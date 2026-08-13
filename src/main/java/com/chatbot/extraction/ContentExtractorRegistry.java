@@ -1,6 +1,7 @@
 package com.chatbot.extraction;
 
-import com.chatbot.ingestion.ContentDescriptor;
+import com.chatbot.extraction.exception.UnsupportedContentException;
+import com.chatbot.ingestion.detection.ContentDescriptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

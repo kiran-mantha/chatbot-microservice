@@ -4,6 +4,7 @@ server:
 spring:
   application:
     name: chatbot-microservice
+    description: RAG Chatbot Microservice with PGVector Storage and Multi-Provider AI Integration
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:ollama}
   servlet:
@@ -12,9 +13,9 @@ spring:
       max-request-size: 25MB
 
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5433/rag_db}
-    username: ${SPRING_DATASOURCE_USERNAME:postgres}
-    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:sensegrid_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -37,15 +38,16 @@ chatbot:
   prompt:
     path: classpath:prompts/system-guardrail.md
   rag:
-    chunk-size: 500
-    chunk-overlap: 50
+    max-tokens-per-chunk: 2048
     top-k: 4
   ingestion:
     csv-max-rows: 10000
+    pdf-image-analysis-enabled: true
+    pdf-image-min-size-px: 100
+    pdf-image-max-per-page: 5
   memory:
     history-window: 10
-    summarize-after: 4
-    summarize-interval: 10
+    summarize-after: 5
 
 management:
   endpoints:

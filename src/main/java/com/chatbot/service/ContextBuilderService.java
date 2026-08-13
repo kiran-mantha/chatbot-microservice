@@ -8,37 +8,65 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Assembles the LLM prompt context from retrieved and expanded document chunks,
+ * conversation history, and optional memory summary.
+ *
+ * <p>Context format (in order):
+ * <ol>
+ *   <li>Conversation history (most recent N turns)</li>
+ *   <li>Retrieved knowledge chunks, grouped with section titles and element types
+ *       so the LLM understands document structure</li>
+ * </ol>
+ */
 @Service
 public class ContextBuilderService {
 
     private static final Logger log = LoggerFactory.getLogger(ContextBuilderService.class);
 
     public String build(String question, List<String> history, List<Document> chunks) {
-        StringBuilder contextBuilder = new StringBuilder();
+        StringBuilder ctx = new StringBuilder();
 
+        // --- Conversation History ---
         if (history != null && !history.isEmpty()) {
-            contextBuilder.append("--- CONVERSATION HISTORY ---\n");
+            ctx.append("--- CONVERSATION HISTORY ---\n");
             for (String message : history) {
-                contextBuilder.append(message).append("\n");
+                ctx.append(message).append("\n");
             }
-            contextBuilder.append("\n");
+            ctx.append("\n");
         }
 
-        contextBuilder.append("--- RETRIEVED KNOWLEDGE BASE CONTEXT ---\n");
+        // --- Retrieved Knowledge Base Context ---
+        ctx.append("--- RETRIEVED KNOWLEDGE BASE CONTEXT ---\n");
         if (chunks == null || chunks.isEmpty()) {
-            contextBuilder.append("No matching context documents found.\n");
+            ctx.append("No matching context documents found.\n");
         } else {
             String formattedChunks = chunks.stream()
                     .map(doc -> {
                         Object source = doc.getMetadata().getOrDefault("source", "Document");
                         Object page = doc.getMetadata().getOrDefault("page_number", "");
-                        String pageInfo = page.toString().isEmpty() ? "" : " (Page " + page + ")";
-                        return String.format("[Source: %s%s]\n%s", source, pageInfo, doc.getContent());
+                        Object section = doc.getMetadata().getOrDefault("section_title", "");
+                        Object elementType = doc.getMetadata().getOrDefault("element_type", "text");
+
+                        // Build a rich source label
+                        StringBuilder label = new StringBuilder("[Source: ").append(source);
+                        if (!page.toString().isEmpty()) {
+                            label.append(", Page ").append(page);
+                        }
+                        if (!section.toString().isEmpty()) {
+                            label.append(", Section: \"").append(section).append("\"");
+                        }
+                        if (!"text".equals(elementType.toString())) {
+                            label.append(" (").append(elementType).append(")");
+                        }
+                        label.append("]");
+
+                        return label + "\n" + doc.getContent();
                     })
                     .collect(Collectors.joining("\n\n---\n\n"));
-            contextBuilder.append(formattedChunks);
+            ctx.append(formattedChunks);
         }
 
-        return contextBuilder.toString();
+        return ctx.toString();
     }
 }

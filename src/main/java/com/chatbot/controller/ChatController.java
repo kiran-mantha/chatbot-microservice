@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/v1")
+@RequestMapping("/chat")
 public class ChatController {
 
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
@@ -31,32 +31,67 @@ public class ChatController {
         this.chatHistoryService = chatHistoryService;
     }
 
-    @PostMapping("/chat")
-    public ResponseEntity<ChatResponse> chat(@Valid @RequestBody ChatRequest chatRequest) {
-        log.info("Received chat request: sessionId={}, query={}", chatRequest.getSessionId(), chatRequest.getQuery());
+    @PostMapping("")
+    public ResponseEntity<ChatResponse> chat(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @Valid @RequestBody ChatRequest chatRequest) {
+        String userId = resolveUserId(authHeader, chatRequest.getUserId());
+        log.info("Received chat request: sessionId={}, userId={}, query={}", chatRequest.getSessionId(), userId, chatRequest.getQuery());
         ChatResponse response = chatService.chat(
                 chatRequest.getSessionId(),
+                userId,
                 chatRequest.getQuery(),
                 chatRequest.getTopK(),
-                chatRequest.getDocumentId()
-        );
+                chatRequest.getDocumentId());
         return ResponseEntity.ok(response);
     }
 
-    @PostMapping("/chat/query")
-    public ResponseEntity<ChatResponse> chatQuery(@Valid @RequestBody ChatRequest chatRequest) {
-        return chat(chatRequest);
+    @PostMapping("/query")
+    public ResponseEntity<ChatResponse> chatQuery(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @Valid @RequestBody ChatRequest chatRequest) {
+        return chat(authHeader, chatRequest);
     }
 
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<String> streamChat(@Valid @RequestBody ChatRequest chatRequest) {
-        log.info("Received streaming chat request for sessionId={}", chatRequest.getSessionId());
+    public Flux<String> streamChat(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @Valid @RequestBody ChatRequest chatRequest) {
+        String userId = resolveUserId(authHeader, chatRequest.getUserId());
+        log.info("Received streaming chat request for sessionId={}, userId={}", chatRequest.getSessionId(), userId);
         return chatService.streamChat(
                 chatRequest.getSessionId(),
+                userId,
                 chatRequest.getQuery(),
                 chatRequest.getTopK(),
-                chatRequest.getDocumentId()
-        );
+                chatRequest.getDocumentId());
+    }
+
+    private String resolveUserId(String authHeader, String requestUserId) {
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7).trim();
+            try {
+                String[] parts = token.split("\\.");
+                if (parts.length >= 2) {
+                    byte[] decoded = java.util.Base64.getUrlDecoder().decode(parts[1]);
+                    String payload = new String(decoded, java.nio.charset.StandardCharsets.UTF_8);
+                    com.fasterxml.jackson.databind.JsonNode jsonNode = new com.fasterxml.jackson.databind.ObjectMapper().readTree(payload);
+                    if (jsonNode.has("username")) {
+                        return jsonNode.get("username").asText();
+                    } else if (jsonNode.has("user_id")) {
+                        return jsonNode.get("user_id").asText();
+                    } else if (jsonNode.has("sub")) {
+                        return jsonNode.get("sub").asText();
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Failed to parse user from Auth token: {}", e.getMessage());
+            }
+        }
+        if (requestUserId != null && !requestUserId.trim().isEmpty()) {
+            return requestUserId.trim();
+        }
+        return "default_user";
     }
 
     @GetMapping("/history/{sessionId}")
@@ -85,7 +120,6 @@ public class ChatController {
                 "service", "enterprise-rag-chatbot",
                 "pgvector", "enabled",
                 "memoryService", "enabled",
-                "chatHistoryService", "enabled"
-        ));
+                "chatHistoryService", "enabled"));
     }
 }

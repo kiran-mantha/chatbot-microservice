@@ -1,11 +1,12 @@
 package com.chatbot;
 
-import com.chatbot.extraction.CsvExtractor;
-import com.chatbot.ingestion.ContentDescriptor;
-import com.chatbot.ingestion.FileUploadSource;
-import com.chatbot.service.ChunkService;
+import com.chatbot.chunking.ChunkService;
+import com.chatbot.chunking.SemanticChunker;
+import com.chatbot.chunking.TableChunker;
+import com.chatbot.extraction.text.CsvExtractor;
+import com.chatbot.ingestion.detection.ContentDescriptor;
+import com.chatbot.ingestion.source.FileUploadSource;
 import com.chatbot.service.HashService;
-import org.springframework.web.multipart.MultipartFile;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.document.Document;
 import org.springframework.mock.web.MockMultipartFile;
@@ -17,6 +18,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class DocumentIngestionServiceTest {
 
+    private ChunkService createChunkService() {
+        return new ChunkService(List.of(new SemanticChunker(), new TableChunker()));
+    }
+
     @Test
     public void testHashServiceSha256() {
         HashService hashService = new HashService();
@@ -27,7 +32,7 @@ public class DocumentIngestionServiceTest {
 
     @Test
     public void testChunkService() {
-        ChunkService chunkService = new ChunkService();
+        ChunkService chunkService = createChunkService();
         Document doc = new Document("The Java Chatbot Microservice allows seamless integration of RAG architecture. " +
                 "It ingests PDF, CSV, TXT, MD, and image files, extracts content, generates embeddings, " +
                 "and stores vector representations inside PostgreSQL with PGVector. " +

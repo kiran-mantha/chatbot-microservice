@@ -3,6 +3,7 @@ package com.chatbot.service;
 import com.chatbot.dto.ChatResponse;
 import com.chatbot.dto.CitationResponse;
 import com.chatbot.provider.AiProvider;
+import com.chatbot.retrieval.RetrievalService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ChatModel;
@@ -38,9 +39,6 @@ public class ChatService {
     @Value("${chatbot.memory.summarize-after:4}")
     private int summarizeAfterTurns;
 
-    @Value("${chatbot.memory.summarize-interval:10}")
-    private int summarizeInterval;
-
     public ChatService(RetrievalService retrievalService,
                        ContextBuilderService contextBuilderService,
                        PromptService promptService,
@@ -60,11 +58,15 @@ public class ChatService {
     }
 
     public ChatResponse chat(String sessionId, String question, Integer topK, Long documentId) {
-        int effectiveTopK = (topK != null && topK > 0) ? topK : defaultTopK;
-        String effectiveSessionId = chatHistoryService.ensureSessionExists(sessionId);
+        return chat(sessionId, "default_user", question, topK, documentId);
+    }
 
-        log.info("ChatService processing chat request with provider '{}': sessionId={}, question='{}', topK={}, documentId={}",
-                aiProvider.getProviderName(), effectiveSessionId, question, effectiveTopK, documentId);
+    public ChatResponse chat(String sessionId, String userId, String question, Integer topK, Long documentId) {
+        int effectiveTopK = (topK != null && topK > 0) ? topK : defaultTopK;
+        String effectiveSessionId = chatHistoryService.ensureSessionExists(sessionId, userId);
+
+        log.info("ChatService processing chat request with provider '{}': sessionId={}, userId={}, question='{}', topK={}, documentId={}",
+                aiProvider.getProviderName(), effectiveSessionId, userId, question, effectiveTopK, documentId);
 
         // 1. Retrieve history and memory summary
         List<String> history = chatHistoryService.loadFormattedHistory(effectiveSessionId);
@@ -89,16 +91,21 @@ public class ChatService {
         String answer = aiProvider.generateAnswer(promptService.systemPrompt(), contextText, question);
 
         // 5. Persist turn into Chat History
-        chatHistoryService.saveUserMessage(effectiveSessionId, question);
-        chatHistoryService.saveAssistantMessage(effectiveSessionId, answer);
+        chatHistoryService.saveUserMessage(effectiveSessionId, userId, question);
+        chatHistoryService.saveAssistantMessage(effectiveSessionId, userId, answer);
 
         // 6. Build citations from retrieved chunks
         List<CitationResponse> citations = citationService.buildCitations(chunks);
 
-        // 7. Update memory summary (condense conversation into running summary every N turns)
+        // 7. Update memory summary every summarizeInterval turns once threshold reached.
+        // Fix: use (turns >= threshold) && (turns % interval == 0).
+        // summarizeAfterTurns acts as minimum warm-up; interval drives cadence.
+        // e.g. threshold=4, interval=4 → summarize on turns 4,8,12,... (not just multiples of 10)
         int conversationTurns = chatHistoryService.loadHistory(effectiveSessionId).size() / 2;
-        if (conversationTurns >= summarizeAfterTurns && conversationTurns % summarizeInterval == 0) {
-            updateMemorySummary(effectiveSessionId, memorySummary, question, answer);
+        if (conversationTurns >= summarizeAfterTurns && conversationTurns % summarizeAfterTurns == 0) {
+            // Pass the full formatted history window so turns 1..N are not lost
+            List<String> historyForSummary = chatHistoryService.loadFormattedHistory(effectiveSessionId);
+            updateMemorySummary(effectiveSessionId, memorySummary, historyForSummary);
         }
 
         List<ChatResponse.SourceDocument> sourceDocuments = chunks.stream()
@@ -118,37 +125,56 @@ public class ChatService {
     }
 
     /**
-     * Condenses the existing memory summary plus the latest exchange into a new running summary
-     * and persists it. This keeps long conversations within context limits while preserving key facts.
+     * Condenses the full conversation history + existing summary into a new running summary.
+     *
+     * <p>Passes the complete formatted history so early turns (1..N-1) are never dropped.
+     * The existing summary seeds the condensation so the LLM can accumulate facts across
+     * multiple summarization cycles.
+     *
+     * @param sessionId      session to update
+     * @param existingSummary current persisted summary (may be empty on first call)
+     * @param fullHistory    all formatted messages in the session so far
      */
-    private void updateMemorySummary(String sessionId, String existingSummary, String question, String answer) {
+    private void updateMemorySummary(String sessionId, String existingSummary, List<String> fullHistory) {
         try {
-            String summarizationSystemPrompt = "You are a conversation memory manager. Your task is to maintain a concise running summary of the conversation that captures key facts, user preferences, decisions, and important context. The summary should be dense and informative, typically 1-3 sentences. Only include information that would be useful for continuing the conversation.";
+            String summarizationSystemPrompt =
+                    "You are a conversation memory manager. Maintain a concise running summary " +
+                    "that captures key facts, user preferences, decisions, and important context. " +
+                    "The summary should be dense and informative, typically 2-4 sentences. " +
+                    "Only include information useful for continuing the conversation.";
 
-            String input = "CURRENT SUMMARY:\n" + (existingSummary.isEmpty() ? "(no prior summary)" : existingSummary)
-                    + "\n\nLATEST EXCHANGE:\nUser: " + question + "\nAssistant: " + answer
-                    + "\n\nProvide the updated summary:";
+            // Build full conversation transcript so no early turns are lost
+            String transcript = String.join("\n", fullHistory);
+
+            String input = "CURRENT SUMMARY:\n" +
+                    (existingSummary.isEmpty() ? "(no prior summary)" : existingSummary) +
+                    "\n\nFULL CONVERSATION SO FAR:\n" + transcript +
+                    "\n\nProvide the updated summary:";
 
             String newSummary = aiProvider.generateAnswer(summarizationSystemPrompt, "", input);
             memoryService.updateSummary(sessionId, newSummary);
-            log.debug("Updated memory summary for session {}", sessionId);
+            log.debug("Updated memory summary for session {} ({} turns)", sessionId, fullHistory.size() / 2);
         } catch (Exception e) {
             log.warn("Failed to update memory summary for session {}: {}", sessionId, e.getMessage());
         }
     }
 
     public Flux<String> streamChat(String sessionId, String question, Integer topK, Long documentId) {
-        int effectiveTopK = (topK != null && topK > 0) ? topK : defaultTopK;
-        String effectiveSessionId = chatHistoryService.ensureSessionExists(sessionId);
+        return streamChat(sessionId, "default_user", question, topK, documentId);
+    }
 
-        log.info("ChatService streaming chat request: sessionId={}, question='{}'", effectiveSessionId, question);
+    public Flux<String> streamChat(String sessionId, String userId, String question, Integer topK, Long documentId) {
+        int effectiveTopK = (topK != null && topK > 0) ? topK : defaultTopK;
+        String effectiveSessionId = chatHistoryService.ensureSessionExists(sessionId, userId);
+
+        log.info("ChatService streaming chat request: sessionId={}, userId={}, question='{}'", effectiveSessionId, userId, question);
 
         List<String> history = chatHistoryService.loadFormattedHistory(effectiveSessionId);
         List<Document> chunks = retrievalService.retrieve(question, effectiveTopK, documentId);
         String contextText = contextBuilderService.build(question, history, chunks);
         String fullPromptString = promptService.buildPrompt(contextText, question);
 
-        chatHistoryService.saveUserMessage(effectiveSessionId, question);
+        chatHistoryService.saveUserMessage(effectiveSessionId, userId, question);
 
         if (chatModel != null) {
             return chatModel.stream(new Prompt(fullPromptString))

@@ -9,3 +9,8 @@ spring:
       embedding:
         options:
           model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+
+chatbot:
+  ai:
+    vision:
+      model: ${VISION_MODEL:moondream:1.8b}

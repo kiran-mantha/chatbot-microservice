@@ -12,4 +12,6 @@ chatbot:
       api-key: ${GEMINI_API_KEY:}
       chat-model: ${GEMINI_CHAT_MODEL:gemini-2.5-flash}
       embedding-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
+      vision-model: ${GEMINI_VISION_MODEL:gemini-2.5-flash}
+
 

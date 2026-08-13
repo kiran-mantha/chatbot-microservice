@@ -28,26 +28,36 @@ public class ChatHistoryService {
 
     @Transactional
     public void saveUserMessage(String sessionId, String content) {
-        ensureSessionExists(sessionId);
+        saveUserMessage(sessionId, "default_user", content);
+    }
+
+    @Transactional
+    public void saveUserMessage(String sessionId, String userId, String content) {
+        ensureSessionExists(sessionId, userId);
         ChatMessageEntity msg = ChatMessageEntity.builder()
                 .sessionId(sessionId)
                 .role("user")
                 .content(content)
                 .build();
         chatMessageRepository.save(msg);
-        log.debug("Saved user message for session: {}", sessionId);
+        log.debug("Saved user message for session: {}, userId: {}", sessionId, userId);
     }
 
     @Transactional
     public void saveAssistantMessage(String sessionId, String content) {
-        ensureSessionExists(sessionId);
+        saveAssistantMessage(sessionId, "default_user", content);
+    }
+
+    @Transactional
+    public void saveAssistantMessage(String sessionId, String userId, String content) {
+        ensureSessionExists(sessionId, userId);
         ChatMessageEntity msg = ChatMessageEntity.builder()
                 .sessionId(sessionId)
                 .role("assistant")
                 .content(content)
                 .build();
         chatMessageRepository.save(msg);
-        log.debug("Saved assistant message for session: {}", sessionId);
+        log.debug("Saved assistant message for session: {}, userId: {}", sessionId, userId);
     }
 
     public List<ChatMessageEntity> loadHistory(String sessionId) {
@@ -76,16 +86,30 @@ public class ChatHistoryService {
     }
 
     public String ensureSessionExists(String sessionId) {
+        return ensureSessionExists(sessionId, "default_user");
+    }
+
+    public String ensureSessionExists(String sessionId, String userId) {
         String effectiveSessionId = (sessionId != null && !sessionId.trim().isEmpty()) ? sessionId : UUID.randomUUID().toString();
-        if (!chatSessionRepository.existsById(effectiveSessionId)) {
-            ChatSessionEntity session = ChatSessionEntity.builder()
-                    .id(effectiveSessionId)
-                    .userId("default_user")
-                    .sessionTitle("New Conversation")
-                    .summary("")
-                    .build();
-            chatSessionRepository.save(session);
-        }
+        String effectiveUserId = (userId != null && !userId.trim().isEmpty()) ? userId : "default_user";
+
+        chatSessionRepository.findById(effectiveSessionId).ifPresentOrElse(
+            session -> {
+                if ("default_user".equals(session.getUserId()) && !"default_user".equals(effectiveUserId)) {
+                    session.setUserId(effectiveUserId);
+                    chatSessionRepository.save(session);
+                }
+            },
+            () -> {
+                ChatSessionEntity session = ChatSessionEntity.builder()
+                        .id(effectiveSessionId)
+                        .userId(effectiveUserId)
+                        .sessionTitle("New Conversation")
+                        .summary("")
+                        .build();
+                chatSessionRepository.save(session);
+            }
+        );
         return effectiveSessionId;
     }
 }

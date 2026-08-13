@@ -3,8 +3,16 @@ package com.chatbot.service;
 import com.chatbot.dto.DocumentResponse;
 import com.chatbot.entity.DocumentChunkEntity;
 import com.chatbot.entity.DocumentEntity;
-import com.chatbot.extraction.*;
-import com.chatbot.ingestion.*;
+import com.chatbot.extraction.ContentExtractor;
+import com.chatbot.extraction.ContentExtractorRegistry;
+import com.chatbot.extraction.exception.DocumentExtractionException;
+import com.chatbot.extraction.exception.UnsupportedContentException;
+import com.chatbot.ingestion.detection.ContentDescriptor;
+import com.chatbot.ingestion.detection.ContentDetector;
+import com.chatbot.ingestion.source.FileUploadSource;
+import com.chatbot.ingestion.source.IngestionSource;
+import com.chatbot.ingestion.source.UrlSource;
+import com.chatbot.chunking.ChunkService;
 import com.chatbot.repository.DocumentChunkRepository;
 import com.chatbot.repository.DocumentRepository;
 import org.slf4j.Logger;
@@ -39,8 +47,8 @@ public class DocumentIngestionService {
     private final DocumentChunkRepository documentChunkRepository;
     private final RestClient restClient;
 
-    @Value("${chatbot.rag.chunk-size:500}")
-    private int chunkSize;
+    @Value("${chatbot.rag.max-tokens-per-chunk:2048}")
+    private int maxTokensPerChunk;
 
     public DocumentIngestionService(HashService hashService,
                                      ContentExtractorRegistry extractorRegistry,
@@ -113,7 +121,7 @@ public class DocumentIngestionService {
                 return mapToResponse(e, "SUCCESS", "Document already indexed.");
             }
 
-            // 5. Chunk
+            // 5. Chunk (structure-aware)
             List<Document> chunks = chunkService.chunk(rawDocuments);
 
             // 6. Persist metadata
@@ -133,12 +141,17 @@ public class DocumentIngestionService {
             // 8. Persist chunk records
             List<DocumentChunkEntity> chunkEntities = new ArrayList<>();
             for (int i = 0; i < chunks.size(); i++) {
-                String chunkHash = hashService.sha256(chunks.get(i).getContent().getBytes());
+                Document chunk = chunks.get(i);
+                String chunkHash = hashService.sha256(chunk.getContent().getBytes());
                 chunkEntities.add(DocumentChunkEntity.builder()
                         .documentId(entity.getId())
                         .chunkIndex(i)
-                        .content(chunks.get(i).getContent())
+                        .content(chunk.getContent())
                         .chunkHash(chunkHash)
+                        .sectionTitle((String) chunk.getMetadata().get("section_title"))
+                        .elementType((String) chunk.getMetadata().getOrDefault("content_type", "text"))
+                        .parentId(chunk.getMetadata().get("parent_id") != null
+                                ? Long.parseLong(chunk.getMetadata().get("parent_id").toString()) : null)
                         .build());
             }
             documentChunkRepository.saveAll(chunkEntities);
@@ -176,8 +189,7 @@ public class DocumentIngestionService {
             return uri;
         }
 
-        // Extract /wiki/{page} and build raw URL
-        String rawPath = path.replace("/wiki/", "/wiki/");  // keep same path structure
+        String rawPath = path.replace("/wiki/", "/wiki/");
         String rawUrl = "https://raw.githubusercontent.com" + rawPath + ".md";
         log.debug("Converted GitHub wiki URL: {} → {}", uri, rawUrl);
         return URI.create(rawUrl);

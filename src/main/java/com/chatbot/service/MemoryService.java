@@ -25,12 +25,17 @@ public class MemoryService {
             return "";
         }
         Optional<ChatSessionEntity> sessionOpt = chatSessionRepository.findById(sessionId);
-        return sessionOpt.map(ChatSessionEntity::getSummary).orElse("");
+        // Null-safe: DB column may be NULL for newly created sessions
+        return sessionOpt.map(s -> s.getSummary() != null ? s.getSummary() : "").orElse("");
     }
 
     @Transactional
     public void updateSummary(String sessionId, String newSummaryText) {
         if (sessionId == null || sessionId.trim().isEmpty()) return;
+        if (newSummaryText == null || newSummaryText.isBlank()) {
+            log.warn("updateSummary called with blank summary for session: {} — skipping", sessionId);
+            return;
+        }
 
         Optional<ChatSessionEntity> sessionOpt = chatSessionRepository.findById(sessionId);
         if (sessionOpt.isPresent()) {
@@ -38,6 +43,10 @@ public class MemoryService {
             session.setSummary(newSummaryText);
             chatSessionRepository.save(session);
             log.info("Updated memory summary for session: {}", sessionId);
+        } else {
+            // Session may have been deleted between reads — log prominently rather than silently drop
+            log.warn("updateSummary: session '{}' not found in DB — summary update skipped. " +
+                     "This may indicate a race condition or premature session deletion.", sessionId);
         }
     }
 }

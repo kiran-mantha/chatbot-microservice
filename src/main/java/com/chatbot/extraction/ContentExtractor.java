@@ -1,7 +1,8 @@
 package com.chatbot.extraction;
 
-import com.chatbot.ingestion.ContentDescriptor;
-import com.chatbot.ingestion.IngestionSource;
+import com.chatbot.extraction.exception.DocumentExtractionException;
+import com.chatbot.ingestion.detection.ContentDescriptor;
+import com.chatbot.ingestion.source.IngestionSource;
 import org.springframework.ai.document.Document;
 
 import java.util.List;
