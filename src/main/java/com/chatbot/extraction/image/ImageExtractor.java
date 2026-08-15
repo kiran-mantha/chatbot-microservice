@@ -35,6 +35,11 @@ public class ImageExtractor implements ContentExtractor {
 
     @Override
     public List<Document> extract(IngestionSource source) throws DocumentExtractionException {
+        return extract(source, null);
+    }
+
+    @Override
+    public List<Document> extract(IngestionSource source, String imagePrompt) throws DocumentExtractionException {
         String filename = source.getFileName();
 
         byte[] imageBytes;
@@ -50,7 +55,7 @@ public class ImageExtractor implements ContentExtractor {
 
         log.info("Extracting image description for '{}' ({} bytes)", filename, imageBytes.length);
 
-        String description = visionProvider.describeImage(imageBytes, filename);
+        String description = visionProvider.describeImage(imageBytes, filename, imagePrompt);
 
         Map<String, Object> metadata = new HashMap<>();
         metadata.put("source", filename);
@@ -60,3 +65,4 @@ public class ImageExtractor implements ContentExtractor {
         return List.of(new Document(description, metadata));
     }
 }
+

@@ -48,14 +48,22 @@ public class OllamaImageVisionProvider implements ImageVisionProvider {
 
     @Override
     public String describeImage(byte[] imageBytes, String filename) throws DocumentExtractionException {
+        return describeImage(imageBytes, filename, null);
+    }
+
+    @Override
+    public String describeImage(byte[] imageBytes, String filename, String customPrompt)
+            throws DocumentExtractionException {
+        String effectivePrompt = (customPrompt != null && !customPrompt.isBlank()) ? customPrompt : this.imagePrompt;
         String base64Data = Base64.getEncoder().encodeToString(imageBytes);
 
-        log.info("Describing image '{}' ({} bytes, model: {})", filename, imageBytes.length, visionModel);
+        log.info("Describing image '{}' ({} bytes, model: {}, customPrompt: {})",
+                filename, imageBytes.length, visionModel, customPrompt != null && !customPrompt.isBlank());
 
         try {
             Map<String, Object> requestBody = new HashMap<>();
             requestBody.put("model", visionModel);
-            requestBody.put("prompt", imagePrompt);
+            requestBody.put("prompt", effectivePrompt);
             requestBody.put("images", List.of(base64Data));
             requestBody.put("stream", false);
 

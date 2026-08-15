@@ -95,4 +95,23 @@ class ChunkServiceTest {
         String last = chunks.get(chunks.size() - 1).getContent();
         assertTrue(last.contains("x".repeat(100)), "giant row content should be present");
     }
+
+    @Test
+    void multiPageDocumentAssignsSequentialChunkIndices() {
+        ChunkService chunkService = createChunkService();
+        Document page1 = new Document("Page 1 content about project overview", Map.of("content_type", "text", "page_number", 1));
+        Document page2 = new Document("Page 2 content with workforce details: 10 plumbers active", Map.of("content_type", "text", "page_number", 2));
+        Document page3 = new Document("Page 3 content with incident details", Map.of("content_type", "text", "page_number", 3));
+
+        List<Document> chunks = chunkService.chunk(List.of(page1, page2, page3));
+
+        assertEquals(3, chunks.size());
+        assertEquals(0, chunks.get(0).getMetadata().get("chunk_index"));
+        assertEquals(1, chunks.get(1).getMetadata().get("chunk_index"));
+        assertEquals(2, chunks.get(2).getMetadata().get("chunk_index"));
+        assertEquals(1, chunks.get(0).getMetadata().get("next_chunk_index"));
+        assertEquals(0, chunks.get(1).getMetadata().get("prev_chunk_index"));
+        assertEquals(2, chunks.get(1).getMetadata().get("next_chunk_index"));
+        assertEquals(1, chunks.get(2).getMetadata().get("prev_chunk_index"));
+    }
 }

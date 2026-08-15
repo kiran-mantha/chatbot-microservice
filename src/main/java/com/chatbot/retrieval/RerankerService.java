@@ -95,6 +95,14 @@ public class RerankerService {
     private double score(Document doc) {
         double s = 1.0;
 
+        // RRF score bonus if available (dominant retrieval signal)
+        Object rrf = doc.getMetadata().get("rrf_score");
+        if (rrf != null) {
+            try {
+                s += Double.parseDouble(rrf.toString()) * 100.0;
+            } catch (NumberFormatException ignored) {}
+        }
+
         // Vector distance bonus (lower distance = higher similarity)
         Object dist = doc.getMetadata().get("distance");
         if (dist != null) {

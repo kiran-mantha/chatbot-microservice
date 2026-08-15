@@ -117,8 +117,16 @@ public class ContextExpansionService {
     }
 
     private String chunkKey(Document doc) {
+        Object chunkHash = doc.getMetadata().get("chunk_hash");
+        if (chunkHash != null && !chunkHash.toString().isBlank()) {
+            return chunkHash.toString();
+        }
         Object docId = doc.getMetadata().get("document_id");
         Object idx = doc.getMetadata().get("chunk_index");
+        Object page = doc.getMetadata().get("page_number");
+        if (docId != null && idx != null && page != null) {
+            return docId + ":p" + page + ":c" + idx;
+        }
         if (docId != null && idx != null) {
             return docId + ":" + idx;
         }

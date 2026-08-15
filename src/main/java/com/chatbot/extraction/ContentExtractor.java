@@ -16,7 +16,7 @@ import java.util.List;
 public interface ContentExtractor {
 
     /**
-     * Extract one or more documents from the given source.
+     * Extract one or more documents from the given source using the default image prompt.
      *
      * @param source the normalized content source (file upload or URL)
      * @return list of documents with metadata; never null
@@ -25,7 +25,23 @@ public interface ContentExtractor {
     List<Document> extract(IngestionSource source) throws DocumentExtractionException;
 
     /**
+     * Extract one or more documents from the given source.
+     * If {@code imagePrompt} is non-null and non-blank it will be forwarded to the vision
+     * provider for image/PDF-embedded-image description; extractors that do not use a
+     * vision provider will ignore it.
+     *
+     * @param source      the normalized content source (file upload or URL)
+     * @param imagePrompt caller-supplied image description prompt, or null/blank for default
+     * @return list of documents with metadata; never null
+     * @throws DocumentExtractionException on unrecoverable failure
+     */
+    default List<Document> extract(IngestionSource source, String imagePrompt) throws DocumentExtractionException {
+        return extract(source);
+    }
+
+    /**
      * Whether this extractor can handle the given content descriptor.
      */
     boolean supports(ContentDescriptor descriptor);
 }
+

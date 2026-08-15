@@ -6,7 +6,9 @@ import org.springframework.ai.document.Document;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Orchestrates document chunking by delegating to the first matching {@link ChunkStrategy}.
@@ -52,6 +54,23 @@ public class ChunkService {
 
             List<Document> chunks = strategy.chunk(doc);
             all.addAll(chunks);
+        }
+
+        for (int i = 0; i < all.size(); i++) {
+            Document c = all.get(i);
+            Map<String, Object> meta = new HashMap<>(c.getMetadata());
+            meta.put("chunk_index", i);
+            if (i > 0) {
+                meta.put("prev_chunk_index", i - 1);
+            } else {
+                meta.remove("prev_chunk_index");
+            }
+            if (i < all.size() - 1) {
+                meta.put("next_chunk_index", i + 1);
+            } else {
+                meta.remove("next_chunk_index");
+            }
+            all.set(i, new Document(c.getContent(), meta));
         }
 
         log.info("ChunkService: {} input docs → {} chunks", documents.size(), all.size());

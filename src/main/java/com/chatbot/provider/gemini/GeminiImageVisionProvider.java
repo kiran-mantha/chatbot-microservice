@@ -15,11 +15,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Google Gemini implementation of {@link ImageVisionProvider}.
+ * Uses Gemini multimodal generateContent API to describe images.
  * Active under the "gemini" Spring profile.
  */
 @Component
@@ -40,57 +42,56 @@ public class GeminiImageVisionProvider implements ImageVisionProvider {
 
     public GeminiImageVisionProvider(ObjectMapper objectMapper,
                                      @Qualifier("imageDescriptionPrompt") String imagePrompt) {
-        this(objectMapper, imagePrompt, RestClient.builder()
+        this.objectMapper = objectMapper;
+        this.imagePrompt = imagePrompt;
+        this.restClient = RestClient.builder()
                 .requestFactory(new SimpleClientHttpRequestFactory())
                 .requestInterceptor((request, body, execution) -> {
                     request.getHeaders().remove("Authorization");
                     request.getHeaders().remove("authorization");
                     return execution.execute(request, body);
                 })
-                .build());
-    }
-
-    public GeminiImageVisionProvider(ObjectMapper objectMapper,
-                                     String imagePrompt,
-                                     RestClient restClient) {
-        this.objectMapper = objectMapper;
-        this.imagePrompt = imagePrompt;
-        this.restClient = restClient;
+                .build();
     }
 
     @Override
     public String describeImage(byte[] imageBytes, String filename) throws DocumentExtractionException {
+        return describeImage(imageBytes, filename, null);
+    }
+
+    @Override
+    public String describeImage(byte[] imageBytes, String filename, String customPrompt)
+            throws DocumentExtractionException {
         if (apiKey == null || apiKey.trim().isEmpty()) {
             throw new DocumentExtractionException(
                     "Gemini API key not configured for image extraction. Set GEMINI_API_KEY environment variable.");
         }
 
-        String cleanApiKey = apiKey.trim().replaceAll("^\"|\"$", "");
+        String effectivePrompt = (customPrompt != null && !customPrompt.isBlank()) ? customPrompt : this.imagePrompt;
         String mediaType = determineMediaType(filename);
         String base64Data = Base64.getEncoder().encodeToString(imageBytes);
+        String cleanApiKey = apiKey.trim().replaceAll("^\"|\"$", "");
 
-        log.info("Describing image '{}' ({} bytes, type: {}, model: {})",
-                filename, imageBytes.length, mediaType, visionModel);
+        log.info("Describing image '{}' ({} bytes, type: {}, model: {}, customPrompt: {})",
+                filename, imageBytes.length, mediaType, visionModel, customPrompt != null && !customPrompt.isBlank());
+
+        String url = String.format("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s",
+                visionModel, cleanApiKey);
 
         try {
-            String url = String.format("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s",
-                    visionModel, cleanApiKey);
+            Map<String, Object> inlineData = new HashMap<>();
+            inlineData.put("mime_type", mediaType);
+            inlineData.put("data", base64Data);
 
-            Map<String, Object> inlineData = Map.of(
-                    "mime_type", mediaType,
-                    "data", base64Data
-            );
             Map<String, Object> imagePart = Map.of("inline_data", inlineData);
-            Map<String, Object> textPart = Map.of("text", imagePrompt);
+            Map<String, Object> textPart = Map.of("text", effectivePrompt);
 
             Map<String, Object> userContent = Map.of(
                     "role", "user",
                     "parts", List.of(imagePart, textPart)
             );
 
-            Map<String, Object> requestBody = Map.of(
-                    "contents", List.of(userContent)
-            );
+            Map<String, Object> requestBody = Map.of("contents", List.of(userContent));
 
             String responseStr = restClient.post()
                     .uri(url)
@@ -112,8 +113,7 @@ public class GeminiImageVisionProvider implements ImageVisionProvider {
                 throw new DocumentExtractionException("Gemini vision returned no description for: " + filename);
             }
 
-            log.info("Generated {} char description for image '{}' via Gemini model '{}'",
-                    description.length(), filename, visionModel);
+            log.info("Generated {} char description for image '{}'", description.length(), filename);
             return description;
 
         } catch (DocumentExtractionException e) {
@@ -126,9 +126,6 @@ public class GeminiImageVisionProvider implements ImageVisionProvider {
     }
 
     private String determineMediaType(String filename) {
-        if (filename == null || !filename.contains(".")) {
-            return "image/jpeg";
-        }
         String ext = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase();
         return switch (ext) {
             case "jpg", "jpeg" -> "image/jpeg";
@@ -143,13 +140,5 @@ public class GeminiImageVisionProvider implements ImageVisionProvider {
                 yield "image/jpeg";
             }
         };
-    }
-
-    public void setApiKey(String apiKey) {
-        this.apiKey = apiKey;
-    }
-
-    public void setVisionModel(String visionModel) {
-        this.visionModel = visionModel;
     }
 }

@@ -79,7 +79,12 @@ public class ContentDetector {
             return new ContentDescriptor(ContentDescriptor.Category.TEXT, mime, "xml");
         }
         if (mime.contains("image/")) {
-            return new ContentDescriptor(ContentDescriptor.Category.IMAGE, mime, getExtension(mime));
+            String sub = mime.substring(mime.indexOf("image/") + 6).trim();
+            int semi = sub.indexOf(';');
+            if (semi != -1) sub = sub.substring(0, semi).trim();
+            if (sub.equals("jpeg")) sub = "jpg";
+            if (sub.equals("svg+xml")) sub = "svg";
+            return new ContentDescriptor(ContentDescriptor.Category.IMAGE, mime, sub.isEmpty() ? "png" : sub);
         }
         return new ContentDescriptor(ContentDescriptor.Category.UNKNOWN, mime, "");
     }
@@ -94,13 +99,15 @@ public class ContentDetector {
             case "xml" -> new ContentDescriptor(ContentDescriptor.Category.TEXT, "", ext);
             case "txt", "log" -> new ContentDescriptor(ContentDescriptor.Category.TEXT, "", ext);
             case "jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff", "svg" ->
-                    new ContentDescriptor(ContentDescriptor.Category.IMAGE, "", ext);
+                    new ContentDescriptor(ContentDescriptor.Category.IMAGE, "", ext.equals("jpeg") ? "jpg" : ext);
             default -> new ContentDescriptor(ContentDescriptor.Category.UNKNOWN, "", ext);
         };
     }
 
     private static String getExtension(String filename) {
-        int dot = filename.lastIndexOf('.');
-        return (dot == -1) ? "" : filename.substring(dot + 1).toLowerCase();
+        if (filename == null) return "";
+        String trimmed = filename.trim();
+        int dot = trimmed.lastIndexOf('.');
+        return (dot == -1) ? "" : trimmed.substring(dot + 1).trim().toLowerCase();
     }
 }

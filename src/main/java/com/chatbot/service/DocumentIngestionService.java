@@ -73,7 +73,18 @@ public class DocumentIngestionService {
      */
     @Transactional
     public DocumentResponse ingest(MultipartFile file) {
-        return ingest(new FileUploadSource(file), file.getOriginalFilename());
+        return ingest(file, null);
+    }
+
+    /**
+     * Ingest from a file upload with an optional custom image description prompt.
+     *
+     * @param imagePrompt caller-supplied prompt for image/PDF-embedded-image description;
+     *                    null or blank uses the application default
+     */
+    @Transactional
+    public DocumentResponse ingest(MultipartFile file, String imagePrompt) {
+        return ingest(new FileUploadSource(file), file.getOriginalFilename(), imagePrompt);
     }
 
     /**
@@ -81,11 +92,22 @@ public class DocumentIngestionService {
      */
     @Transactional
     public DocumentResponse ingestUrl(String url) {
+        return ingestUrl(url, null);
+    }
+
+    /**
+     * Ingest from a URL with an optional custom image description prompt.
+     *
+     * @param imagePrompt caller-supplied prompt for image/PDF-embedded-image description;
+     *                    null or blank uses the application default
+     */
+    @Transactional
+    public DocumentResponse ingestUrl(String url, String imagePrompt) {
         try {
             URI uri = URI.create(url);
             URI rawUri = maybeConvertGitHubWikiUrl(uri);
             UrlSource source = new UrlSource(rawUri, restClient);
-            return ingest(source, rawUri.toString());
+            return ingest(source, rawUri.toString(), imagePrompt);
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
@@ -97,7 +119,7 @@ public class DocumentIngestionService {
     /**
      * Core ingest pipeline: detect → extract → chunk → embed → persist.
      */
-    private DocumentResponse ingest(IngestionSource source, String displayName) {
+    private DocumentResponse ingest(IngestionSource source, String displayName, String imagePrompt) {
         log.info("Starting ingestion pipeline for: '{}' (type: {})",
                 displayName, source.getContentType());
 
@@ -106,23 +128,27 @@ public class DocumentIngestionService {
             ContentDescriptor descriptor = contentDetector.detect(source);
             log.info("Detected content category: {} for '{}'", descriptor.getCategory(), displayName);
 
-            // 2. Resolve extractor
-            ContentExtractor extractor = extractorRegistry.resolve(descriptor);
-
-            // 3. Extract raw documents
-            List<Document> rawDocuments = extractor.extract(source);
-
-            // 4. Compute hash for dedup
+            // 2. Compute hash for dedup BEFORE expensive extraction
             String fileHash = hashService.sha256(source.openStream().readAllBytes());
             Optional<DocumentEntity> existing = documentRepository.findByFileHash(fileHash);
             if (existing.isPresent()) {
                 DocumentEntity e = existing.get();
                 log.info("Document with hash {} already exists (ID: {}).", fileHash, e.getId());
-                return mapToResponse(e, "SUCCESS", "Document already indexed.");
+                return mapToResponse(e, "ALREADY_EXISTS", "Document already indexed.");
             }
+
+            // 3. Resolve extractor
+            ContentExtractor extractor = extractorRegistry.resolve(descriptor);
+
+            // 4. Extract raw documents (pass imagePrompt for vision-based extractors)
+            List<Document> rawDocuments = extractor.extract(source, imagePrompt);
 
             // 5. Chunk (structure-aware)
             List<Document> chunks = chunkService.chunk(rawDocuments);
+            for (Document chunk : chunks) {
+                String chunkHash = hashService.sha256(chunk.getContent().getBytes());
+                chunk.getMetadata().put("chunk_hash", chunkHash);
+            }
 
             // 6. Persist metadata
             DocumentEntity entity = DocumentEntity.builder()
@@ -142,7 +168,7 @@ public class DocumentIngestionService {
             List<DocumentChunkEntity> chunkEntities = new ArrayList<>();
             for (int i = 0; i < chunks.size(); i++) {
                 Document chunk = chunks.get(i);
-                String chunkHash = hashService.sha256(chunk.getContent().getBytes());
+                String chunkHash = (String) chunk.getMetadata().get("chunk_hash");
                 chunkEntities.add(DocumentChunkEntity.builder()
                         .documentId(entity.getId())
                         .chunkIndex(i)
@@ -232,7 +258,15 @@ public class DocumentIngestionService {
         embeddingService.delete(id);
 
         List<Document> docsToEmbed = chunkEntities.stream()
-                .map(chunk -> new Document(chunk.getContent()))
+                .map(chunk -> {
+                    java.util.Map<String, Object> meta = new java.util.HashMap<>();
+                    meta.put("source", entity.getFileName());
+                    meta.put("chunk_index", chunk.getChunkIndex());
+                    meta.put("chunk_hash", chunk.getChunkHash());
+                    meta.put("section_title", chunk.getSectionTitle() != null ? chunk.getSectionTitle() : "");
+                    meta.put("content_type", chunk.getElementType() != null ? chunk.getElementType() : "text");
+                    return new Document(chunk.getContent(), meta);
+                })
                 .toList();
 
         embeddingService.store(id, docsToEmbed);

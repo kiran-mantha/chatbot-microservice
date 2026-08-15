@@ -25,20 +25,26 @@ public class DocumentController {
     /**
      * Unified ingestion endpoint. Accepts either a file (multipart) or a URL (form param).
      * Auto-detects content type and routes to the appropriate extractor.
+     *
+     * @param imagePrompt optional prompt for image/PDF-embedded-image description via the
+     *                    vision provider; if absent the application default prompt is used
      */
     @PostMapping("/ingest")
     public ResponseEntity<DocumentResponse> ingest(
             @RequestParam(value = "file", required = false) MultipartFile file,
-            @RequestParam(value = "url", required = false) String url) {
+            @RequestParam(value = "url", required = false) String url,
+            @RequestParam(value = "imagePrompt", required = false) String imagePrompt) {
 
         if (file != null && !file.isEmpty()) {
-            log.info("Received document upload: filename={}", file.getOriginalFilename());
-            return ResponseEntity.ok(documentIngestionService.ingest(file));
+            log.info("Received document upload: filename={}, customImagePrompt={}", file.getOriginalFilename(),
+                    imagePrompt != null && !imagePrompt.isBlank());
+            return ResponseEntity.ok(documentIngestionService.ingest(file, imagePrompt));
         }
 
         if (url != null && !url.isBlank()) {
-            log.info("Received document URL: {}", url);
-            return ResponseEntity.ok(documentIngestionService.ingestUrl(url));
+            log.info("Received document URL: {}, customImagePrompt={}", url,
+                    imagePrompt != null && !imagePrompt.isBlank());
+            return ResponseEntity.ok(documentIngestionService.ingestUrl(url, imagePrompt));
         }
 
         throw new IllegalArgumentException("Provide either a 'file' (multipart) or 'url' (string) parameter.");

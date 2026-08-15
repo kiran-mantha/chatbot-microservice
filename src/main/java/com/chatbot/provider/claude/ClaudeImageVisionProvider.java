@@ -52,16 +52,24 @@ public class ClaudeImageVisionProvider implements ImageVisionProvider {
 
     @Override
     public String describeImage(byte[] imageBytes, String filename) throws DocumentExtractionException {
+        return describeImage(imageBytes, filename, null);
+    }
+
+    @Override
+    public String describeImage(byte[] imageBytes, String filename, String customPrompt)
+            throws DocumentExtractionException {
         if (apiKey == null || apiKey.trim().isEmpty()) {
             throw new DocumentExtractionException(
                     "Claude API key not configured for image extraction. Set API_KEY environment variable.");
         }
 
+        String effectivePrompt = (customPrompt != null && !customPrompt.isBlank()) ? customPrompt : this.imagePrompt;
+
         String mediaType = determineMediaType(filename);
         String base64Data = Base64.getEncoder().encodeToString(imageBytes);
 
-        log.info("Describing image '{}' ({} bytes, type: {}, model: {})",
-                filename, imageBytes.length, mediaType, visionModel);
+        log.info("Describing image '{}' ({} bytes, type: {}, model: {}, customPrompt: {})",
+                filename, imageBytes.length, mediaType, visionModel, customPrompt != null && !customPrompt.isBlank());
 
         try {
             Map<String, Object> imageSource = new HashMap<>();
@@ -75,7 +83,7 @@ public class ClaudeImageVisionProvider implements ImageVisionProvider {
 
             Map<String, Object> textContent = new HashMap<>();
             textContent.put("type", "text");
-            textContent.put("text", imagePrompt);
+            textContent.put("text", effectivePrompt);
 
             Map<String, Object> userMessage = new HashMap<>();
             userMessage.put("role", "user");

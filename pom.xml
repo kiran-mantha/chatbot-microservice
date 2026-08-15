@@ -92,6 +92,19 @@
             <version>${pdfbox.version}</version>
         </dependency>
 
+        <!-- Tabula Java for PDF Table Extraction -->
+        <dependency>
+            <groupId>technology.tabula</groupId>
+            <artifactId>tabula</artifactId>
+            <version>1.0.5</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-simple</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
         <!-- Apache POI for DOCX Processing -->
         <dependency>
             <groupId>org.apache.poi</groupId>
