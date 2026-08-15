@@ -46,3 +46,7 @@ Desktop.ini
 
 # Design & diagram files
 *.excalidraw
+
+# Docker containers data
+
+.docker/*
